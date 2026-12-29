@@ -100,19 +100,21 @@ export class NativeDocuments {
     try {
       this.checkCancelled(cancelled);
       try {
-        if (fs.accessSync(filename)) throw new Error('PDF_TEMP_WRITE_FAILED');
-        file = fs.openSync(filename, fs.OpenMode.CREATE | fs.OpenMode.READ_WRITE | fs.OpenMode.TRUNC);
+        if (await fs.access(filename)) throw new Error('PDF_TEMP_WRITE_FAILED');
+        this.checkCancelled(cancelled);
+        file = await fs.open(filename, fs.OpenMode.CREATE | fs.OpenMode.READ_WRITE | fs.OpenMode.TRUNC);
         created = true;
         let offset = 0;
         while (offset < bytes.byteLength) {
           this.checkCancelled(cancelled);
-          const wrote = fs.writeSync(file.fd, bytes.slice(offset).buffer);
+          const wrote: number = await fs.write(file.fd, bytes.slice(offset).buffer);
           if (wrote <= 0 || wrote > bytes.byteLength - offset) throw new Error('PDF_TEMP_WRITE_FAILED');
           offset += wrote;
         }
-        fs.fsyncSync(file.fd);
-        if (fs.statSync(file.fd).size !== bytes.byteLength) throw new Error('PDF_TEMP_WRITE_FAILED');
-        fs.closeSync(file); file = undefined;
+        this.checkCancelled(cancelled);
+        await fs.fsync(file.fd);
+        if ((await fs.stat(file.fd)).size !== bytes.byteLength) throw new Error('PDF_TEMP_WRITE_FAILED');
+        await fs.close(file); file = undefined;
       } catch (error) {
         this.checkCancelled(cancelled);
         throw new Error('PDF_TEMP_WRITE_FAILED');
@@ -174,8 +176,8 @@ export class NativeDocuments {
       if (pixels) { try { await pixels.release(); } catch (_) { cleanupFailed = true; } }
       if (packer) { try { await packer.release(); } catch (_) { cleanupFailed = true; } }
       if (document) { try { document.releaseDocument(); } catch (_) { cleanupFailed = true; } }
-      if (file) { try { fs.closeSync(file); } catch (_) { cleanupFailed = true; } }
-      if (created) { try { fs.unlinkSync(filename); } catch (_) { cleanupFailed = true; } }
+      if (file) { try { await fs.close(file); } catch (_) { cleanupFailed = true; } }
+      if (created) { try { await fs.unlink(filename); } catch (_) { cleanupFailed = true; } }
     }
     this.checkCancelled(cancelled);
     if (failure) throw failure;
