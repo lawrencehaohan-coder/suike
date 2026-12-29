@@ -92,21 +92,21 @@ export class LocalBridge {
       if (!uris.length || this.disposed || !this.host.trustedDocument()) return;
       const bytes = new util.TextEncoder().encodeInto(content);
       if (bytes.byteLength > 5 * 1024 * 1024) throw new Error('BACKUP_TOO_LARGE');
-      file = fs.openSync(uris[0], fs.OpenMode.CREATE | fs.OpenMode.WRITE_ONLY | fs.OpenMode.TRUNC);
+      file = await fs.open(uris[0], fs.OpenMode.CREATE | fs.OpenMode.WRITE_ONLY | fs.OpenMode.TRUNC);
       let offset = 0;
       while (offset < bytes.byteLength) {
-        const wrote = fs.writeSync(file.fd, bytes.slice(offset).buffer);
+        const wrote: number = await fs.write(file.fd, bytes.slice(offset).buffer);
         if (wrote <= 0 || wrote > bytes.byteLength - offset) throw new Error('BACKUP_SHORT_WRITE');
         offset += wrote;
       }
-      fs.fsyncSync(file.fd);
-      if (fs.statSync(file.fd).size !== bytes.byteLength) throw new Error('BACKUP_SHORT_WRITE');
-      fs.closeSync(file); file = undefined;
+      await fs.fsync(file.fd);
+      if ((await fs.stat(file.fd)).size !== bytes.byteLength) throw new Error('BACKUP_SHORT_WRITE');
+      await fs.close(file); file = undefined;
       if (!this.disposed && this.host.trustedDocument()) this.host.message('备份已保存到所选位置。');
     } catch (_) {
       if (!this.disposed && this.host.trustedDocument()) this.host.message('备份未能保存完成，请重新选择位置后导出。');
     } finally {
-      if (file) { try { fs.closeSync(file); } catch (_) {} }
+      if (file) { try { await fs.close(file); } catch (_) {} }
     }
   }
   openTeachingPortal(): boolean { return this.host.openPortal('just'); }
